@@ -58,6 +58,8 @@ pub(super) enum Field {
     /// The instance dialog's (`instances_page.rs`).
     InstanceName,
     InstanceGroup,
+    /// The Account page's offline-name field (`glass_account.rs`, `switch_page.rs`).
+    OfflineName,
     /// Its search in Mojang's versions (`new_instance.rs`).
     InstanceVersion,
     /// Home's Mods tab's filter (`instance_mods.rs`).
@@ -1091,6 +1093,7 @@ impl Launcher {
                             | Field::Port
                             | Field::Token
                             | Field::AddPlayer
+                            | Field::OfflineName
                             | Field::DeleteServer
                     ),
                     |d| d.h(px(36.)).px(px(12.)).rounded(px(radius::CONTROL)),
@@ -1149,6 +1152,7 @@ impl Launcher {
                                 | Field::Port
                                 | Field::Token
                                 | Field::AddPlayer
+                                | Field::OfflineName
                                 | Field::DeleteServer
                         );
                         d.child(crate::glass_ui::focus_ring(if small {
@@ -1260,6 +1264,7 @@ impl Launcher {
                 }
             }
             Field::AddPlayer => self.add_player(),
+            Field::OfflineName => self.offline_name_enter(),
             Field::Motd => {
                 let motd = self.servers.value(Field::Motd).trim().to_string();
                 if motd.is_empty() {

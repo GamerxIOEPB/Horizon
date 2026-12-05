@@ -25,12 +25,21 @@ impl Launcher {
                     return;
                 }
             };
-            if let Some(account::GameSession { file, offline, env }) = pass {
-                self.owner = Some(true);
+            if let Some(account::GameSession { file, offline, env, name, look_env }) = pass {
+                // A session means an owner (downloads need one); an offline start leaves what
+                // the keychain's last answers said.
+                if file.is_some() {
+                    self.owner = Some(true);
+                }
                 if let Some(file) = file {
                     cmd.arg("--session-file").arg(file);
                 }
                 cmd.envs(env);
+                // An offline name the player picked (the quick switch, the Account page).
+                if let Some(name) = name {
+                    cmd.arg("--name").arg(name);
+                }
+                cmd.envs(look_env);
                 // Still play, offline, and say why.
                 if let Some(e) = offline {
                     self.client_error = Some(format!("Playing offline: {e}"));

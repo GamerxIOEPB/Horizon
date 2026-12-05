@@ -118,8 +118,8 @@ impl Launcher {
         let left = self.download_left();
         let steps = self.preparing.then(|| self.steps(&version, left));
 
-        // Not prepared: an owner can have Horizon download Minecraft from Mojang; without an
-        // owner there is nothing to play, so signing in comes first.
+        // Not prepared: an owner can have Horizon download Minecraft from Mojang; without one,
+        // the player's own install prepares offline (an offline name plays without an owner).
         let first = (!prepared && !self.preparing)
             .then_some(self.owner)
             .flatten();
@@ -136,7 +136,7 @@ impl Launcher {
                 &[("version", &version)],
             ),
             Some(false) => trf(
-                "Not prepared. Sign in with the Microsoft account that owns Minecraft {version} first.",
+                "Not prepared. Choose the folder where your launcher keeps Minecraft {version} and prepare from it, or sign in to download it from Mojang.",
                 &[("version", &version)],
             ),
             None => backend::resources_summary(prepared, !silent, &version),
@@ -195,12 +195,16 @@ impl Launcher {
                         cx.notify();
                     })),
                 ),
-            Some(false) => div().child(microsoft::sign_in_button("prepare-sign-in", &t).on_click(
-                cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.sign_in_to_play();
-                    cx.notify();
-                }),
-            )),
+            Some(false) => div()
+                .flex()
+                .gap(px(8.))
+                .child(prepare)
+                .child(microsoft::sign_in_button("prepare-sign-in", &t).on_click(
+                    cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.sign_in_to_play();
+                        cx.notify();
+                    }),
+                )),
             None => div().child(prepare),
         };
         let owner = self.owner == Some(true);
@@ -270,16 +274,17 @@ impl Launcher {
             )),
         };
         // The top bar shows who plays; a row only when there is something to do about it: no
-        // account that owns the game (Play needs one), or offline. The glass look's top bar has
-        // Sign in with Microsoft and says Offline itself.
+        // account that owns the game (downloads and online servers need one; the game itself
+        // plays offline), or offline. The glass look's top bar has Sign in with Microsoft and
+        // says Offline itself.
         if !t.glass {
             if self.owner == Some(false) {
                 rows = rows.child(index_row(
                     5,
-                    tr("Microsoft account"),
+                    tr("Playing offline"),
                     Some(
                         div()
-                            .child(format!("{}.", tr(account::NEEDS_OWNER)))
+                            .child(tr("Online servers need a Microsoft account."))
                             .into_any_element(),
                     ),
                     Some(

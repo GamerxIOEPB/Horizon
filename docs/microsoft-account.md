@@ -1,10 +1,11 @@
 # Microsoft account sign-in and online-mode play
 
 Horizon signs players in with their Microsoft account in the launcher and joins online-mode
-(authenticated) servers like vanilla 26.3 does. The launcher plays only with an account that owns
-Minecraft: Java Edition ([the owner gate](#the-owner-gate)), as that account, on LAN and
-offline-mode servers too. There are no offline names. This note is the design, the status of each
-part and what Ludovic has to register.
+(authenticated) servers like vanilla 26.3 does. An account plays only with one that owns
+Minecraft: Java Edition ([the owner gate](#the-owner-gate)), on LAN and offline-mode servers
+too. This build also plays offline without any account: offline names ([playing without an
+account](#playing-without-an-account)), and downloading the game from Mojang still needs an
+owner. This note is the design, the status of each part and what Ludovic has to register.
 
 ## What Ludovic registers (needs his accounts)
 
@@ -77,36 +78,66 @@ All requests use HTTPS and JSON except the two OAuth calls (form-encoded):
 ## The owner gate
 
 Decided 2026-10-27 (Ludovic, after a modder's suggestion): like other launchers, Horizon's
-launcher starts the game only while an account in it owns Java Edition. Offline play stays
-possible; the launcher just doesn't offer it on its own.
+launcher starts the game only while an account in it owns Java Edition. This build opens the
+gate for a game start (`account::GATE_OPEN`): no owner is an offline start, under an offline
+name or the game's own. Sessions and Mojang's downloads still ask.
 
-- **Play needs an owner.** Every Play (Home, instances and packs, `horizon-launcher play`,
-  `modpack play`, the MCP's `play`) asks `account::launch` first. It asks the Minecraft services
-  again for each account, the selected one first, until one owns the game: the token renewal
-  (below) if due, then entitlements and profile. Without an owner the game doesn't start and Play
-  says "Sign in with a Microsoft account that owns Minecraft: Java Edition to play", with Sign in.
-- **The window says it once.** A player without an owner (one who played offline until now) sees
-  the gate's screen once when the launcher opens: why Horizon needs the account ("like other
-  launchers"), and Sign in, which shows
-  the device code on the same screen. It comes back whenever Play is refused; Not now closes it,
-  and Home keeps a Sign in row (`launcher/src/owner_page.rs`).
+- **Sessions need an owner.** An account plays with a session only after `account::launch` asks
+  the Minecraft services for it: the token renewal (below) if due, then entitlements and
+  profile. Without an owner the game starts without a session, offline; the launcher says so
+  ("Playing offline: …") only when a signed-in account's renewal failed, not for a chosen
+  offline start.
+- **Downloads need an owner.** `backend::download_for_owner` (the "Download and prepare" path,
+  a Java instance's first install) asks `account::launch` itself, so an offline start never
+  downloads the game: without an owner, Play says "Sign in with a Microsoft account that owns
+  Minecraft: Java Edition to download … from Mojang", with Sign in.
+- **The window says it once.** A player without an owner sees the gate's screen once when the
+  launcher opens: why Horizon asks for the account ("like other launchers"), and Sign in, which
+  shows the device code on the same screen. It comes back when a download is refused; Not now
+  closes it, and Home keeps a Sign in row (`launcher/src/owner_page.rs`).
 - **The answer lives with the tokens.** Each account's keychain item keeps the last answer
   (`owns`), so accounts.json can't say yes. Where there is no keychain the answer sits in the
   secrets file with the tokens; a player can edit that file, as they can write keychain items with
   `secret-tool` or Keychain Access. With no network (or a sign-in that can't be renewed) the
   last answer stands: being offline never blocks a player who passed before, and the game starts
-  without a session, offline. An answer of "doesn't own" (or no profile) blocks at once.
-- **The account that plays owns the game.** The game plays as the selected account (else the
-  first), which must own the game itself: another account's ownership doesn't let it play
-  (`account::launch_for_game`). The project decided on 2026-11-09 that Horizon plays only with a
-  Microsoft account that owns Minecraft: Java Edition: the offline names, their skins and capes,
-  and 0.2.58's hidden developer option are gone. Files from older launchers still load; the next
-  save drops them (`offline`, `offline_selected`, `looks` and `skins/` in accounts.json's folder,
-  `dev_offline` in settings.json).
+  without a session, offline. An answer of "doesn't own" (or no profile) blocks that account's
+  session at once.
+- **The account that plays owns its session.** The game plays as the selected account (else the
+  first) with that account's own session: another account's ownership doesn't hand a session
+  over (`account::launch_for_game`). Files from older launchers still load, offline names and
+  all.
 - **Who isn't affected:** the game binary itself (`horizon-client`, `horizon-ctl launch`, the
-  harnesses, CI), the dedicated server and `horizon-server`, the website. There is no bypass flag:
-  the launcher's tests use accounts in a memory store (`MemoryStore`, and `HORIZON_NO_KEYCHAIN`
+  harnesses, CI), the dedicated server and `horizon-server`, the website. The launcher's tests
+  use accounts in a memory store (`MemoryStore`, and `HORIZON_NO_KEYCHAIN`
   for the CLI and MCP tests, which then have no owner).
+
+## Playing without an account
+
+An account is optional in this build. Every Play (Home, instances and packs,
+`horizon-launcher play`, `modpack play`, the MCP's `play`) asks `account::launch_for_game` for
+the selected account's session. When there is no account, it can't be renewed (no network) or it
+doesn't own the game, the game starts without a session, offline, under an offline name or the
+name the game made up (`horizon-player.txt`).
+
+- **Offline names** (`account::Player::Offline`) are kept in accounts.json (`offline`,
+  `offline_selected`), 3 to 16 letters, digits or `_`, once in any case. The launcher passes the
+  one that plays to the game as `--name`; its offline UUID is vanilla's (MD5 of the name).
+  Files from older launchers (`offline`, `offline_selected`, `looks`, `skins/`) load as they
+  were.
+- **Skins and capes** for an offline name are PNGs the launcher keeps in `skins/` in its data
+  folder, with the model (`looks`). The game gets them in `HORIZON_OFFLINE_SKIN`,
+  `HORIZON_OFFLINE_SKIN_MODEL` and `HORIZON_OFFLINE_CAPE` when that name plays. `account skin`
+  shows and sets them; the Account page has the chips and the skin panel.
+- **The CLI**: `account offline [NAME]` plays offline (as NAME, or the game's own name),
+  `account forget-offline NAME` forgets one (its skin and cape go too), `account skin NAME`
+  shows and sets a look, and `play --account` takes an account or an offline name for one
+  launch.
+- **What works offline**: single player, LAN worlds and offline-mode servers, as the game does
+  today. Online-mode servers refuse an offline name; they need a signed-in account's session.
+- **The game's made-up name** stays as it is: `Player` plus five digits, kept in
+  `horizon-player.txt` per game folder, so the same player keeps one offline UUID. The Account
+  page shows it as a chip and can make a new one for every instance's folder
+  (`instances::new_player_name`).
 
 ## Downloading the game for an owner
 

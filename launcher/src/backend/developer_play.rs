@@ -1,8 +1,9 @@
-//! Account and unsigned-developer policy for CLI Play.
+//! Account, offline-name and unsigned-developer policy for CLI Play.
 use super::*;
 
-/// [`client`], playing as `who` for this launch only (`play --account`).
-pub fn client_as(tag: &str, who: Option<&str>) -> Result<Command, String> {
+/// [`client`], playing as `who` for this launch only (`play --account`): an account, or an
+/// offline name.
+pub fn client_as(tag: &str, who: Option<&account::Player>) -> Result<Command, String> {
     if let Some(error) = game_architecture_launch_error(tag) {
         return Err(error);
     }
@@ -12,16 +13,18 @@ pub fn client_as(tag: &str, who: Option<&str>) -> Result<Command, String> {
         crate::developer_offline::require_capability(tag)?;
         None
     } else {
-        Some(match who {
-            None => account::session_for_game(&game_home()).map_err(|refused| {
-                // A keyring that didn't answer isn't a missing sign-in (#12179).
-                match refused.keyring {
-                    Some(why) => why,
-                    None => hint(refused.to_string()),
-                }
-            }),
-            Some(who) => account::session_for_game_as(&game_home(), who).map_err(hint),
-        }?)
+        Some(
+            match who {
+                None => account::session_for_game(&game_home()).map_err(|refused| {
+                    // A keyring that didn't answer isn't a missing sign-in (#12179).
+                    match refused.keyring {
+                        Some(why) => why,
+                        None => hint(refused.to_string()),
+                    }
+                }),
+                Some(who) => account::session_for_game_as(&game_home(), who).map_err(hint),
+            }?,
+        )
     };
     if let Err(e) = need_prepared(tag) {
         account::discard_unread_sessions();
@@ -36,6 +39,11 @@ pub fn client_as(tag: &str, who: Option<&str>) -> Result<Command, String> {
             cmd.arg("--session-file").arg(file);
         }
         cmd.envs(session.env);
+        // An offline name the player picked (the quick switch, `account offline`).
+        if let Some(name) = session.name {
+            cmd.arg("--name").arg(name);
+        }
+        cmd.envs(session.look_env);
         if let Some(e) = session.offline {
             eprintln!("Playing offline: {e}");
         }

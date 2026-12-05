@@ -710,7 +710,9 @@ fn the_game_plays_only_as_an_account_that_owns_it() {
         skin: None,
         cape: None,
     });
-    accounts.play_as("other").unwrap();
+    accounts
+        .play_as(account::Player::Microsoft("other".into()))
+        .unwrap();
     let refused = launch_for_game(&ep, Some("test-client"), &store, &mut accounts).unwrap_err();
     assert!(refused
         .to_string()
@@ -723,7 +725,125 @@ fn the_game_plays_only_as_an_account_that_owns_it() {
 }
 
 #[test]
-fn files_from_launchers_with_offline_names_load_and_lose_them_on_save() {
+fn offline_names_play_without_an_owner_in_this_build() {
+    assert!(GATE_OPEN);
+    let store = MemoryStore::default();
+    let mut accounts = Accounts::default();
+    accounts
+        .play_as(Player::Offline("Builder_1".into()))
+        .unwrap();
+    assert_eq!(accounts.offline, ["Builder_1"]);
+    assert_eq!(accounts.player(), Player::Offline("Builder_1".into()));
+    // Signing the last owner out keeps the name, which still plays.
+    let mut accounts = signed_in(&store, &secrets("mc-token", true));
+    accounts
+        .play_as(Player::Offline("Builder_2".into()))
+        .unwrap();
+    accounts.remove(&store, UUID).unwrap();
+    assert!(!accounts.has_owner(&store));
+    // `launch` itself still tells there is no owner (downloads need one)...
+    let (_, ep) = mock(|m| m.owns_game = false);
+    assert!(launch(&ep, Some("test-client"), &store, &mut accounts).is_err());
+    // ...but the game starts offline, with no session and no owner.
+    let pass = launch_for_game(&ep, Some("test-client"), &store, &mut accounts).unwrap();
+    assert!(pass.session.is_none() && pass.owner.is_none() && pass.offline.is_none());
+    // No account at all: the same, under the game's own name.
+    let (_, ep) = mock(|_| {});
+    let pass = launch_for_game(&ep, Some("test-client"), &store, &mut Accounts::default()).unwrap();
+    assert!(pass.session.is_none() && pass.owner.is_none());
+}
+
+#[test]
+fn offline_names_switch_with_accounts() {
+    let store = MemoryStore::default();
+    store
+        .set("abc", &serde_json::to_string(&secrets("t", true)).unwrap())
+        .unwrap();
+    let mut a = Accounts {
+        accounts: vec![Account {
+            uuid: "abc".into(),
+            name: "Ludo".into(),
+            skin: None,
+            cape: None,
+        }],
+        selected: Some("abc".into()),
+        ..Accounts::default()
+    };
+    assert_eq!(a.player(), Player::Microsoft("abc".into()));
+    assert_eq!(a.name_arg(), None);
+    a.play_as(Player::Offline("Builder_1".into())).unwrap();
+    assert_eq!(a.player(), Player::Offline("Builder_1".into()));
+    assert_eq!(a.name_arg(), Some("Builder_1"));
+    // Kept once, as first written, whatever the case.
+    a.play_as(Player::Offline("builder_1".into())).unwrap();
+    assert_eq!(a.offline, ["Builder_1"]);
+    assert_eq!(a.name_arg(), Some("Builder_1"));
+    assert!(a.add_offline("no spaces").is_err());
+    assert!(a.add_offline("ab").is_err());
+    assert!(a.add_offline("seventeen_letters").is_err());
+    a.play_as(Player::Microsoft("abc".into())).unwrap();
+    assert_eq!(a.name_arg(), None, "an account plays with its own name");
+    assert!(a.play_as(Player::Microsoft("zzz".into())).is_err());
+    a.play_as(Player::Offline("Builder_1".into())).unwrap();
+    // Forgetting drops the look and the name's skin and cape files too.
+    let dir = std::env::temp_dir().join(format!("horizon-accounts-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let (skin, cape) = crate::skins::files(&dir, "builder_1");
+    std::fs::write(&skin, b"skin").unwrap();
+    std::fs::write(&cape, b"cape").unwrap();
+    a.looks.insert(
+        "builder_1".into(),
+        crate::skins::Look {
+            skin: true,
+            cape: true,
+            ..crate::skins::Look::default()
+        },
+    );
+    a.remove_offline("BUILDER_1").unwrap();
+    assert_eq!(a.player(), Player::GameName);
+    assert!(!skin.exists() && !cape.exists());
+    assert!(a.remove_offline("Builder_1").is_err(), "gone is gone");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn an_offline_name_plays_without_a_session_and_says_its_name() {
+    let store = MemoryStore::default();
+    let (_, ep) = mock(|_| {});
+    let mut accounts = signed_in(&store, &secrets("mc-token", true));
+    accounts
+        .play_as(Player::Offline("Builder_1".into()))
+        .unwrap();
+    // The game starts with no session file, and the launcher passes `--name` for it.
+    let pass = launch_for_game(&ep, Some("test-client"), &store, &mut accounts).unwrap();
+    assert!(pass.session.is_none());
+    assert_eq!(accounts.name_arg(), Some("Builder_1"));
+    assert!(accounts.look_env().is_empty(), "no skin kept yet");
+    // A skin kept for the name goes to the game in its variables.
+    let dir = std::env::temp_dir().join(format!("horizon-offline-look-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let (skin, cape) = crate::skins::files(&dir, "builder_1");
+    std::fs::write(&skin, b"skin").unwrap();
+    accounts.looks.insert(
+        "builder_1".into(),
+        crate::skins::Look {
+            skin: true,
+            ..crate::skins::Look::default()
+        },
+    );
+    let env = accounts.look_env();
+    assert_eq!(
+        env.iter().find(|(k, _)| *k == crate::skins::SKIN_ENV).unwrap().1,
+        skin.to_string_lossy().into_owned()
+    );
+    assert!(env.iter().all(|(k, _)| *k != crate::skins::CAPE_ENV));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn files_from_launchers_with_offline_names_load_and_stay() {
     let dir = std::env::temp_dir().join(format!("horizon-old-offline-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("skins")).unwrap();
@@ -742,18 +862,27 @@ fn files_from_launchers_with_offline_names_load_and_lose_them_on_save() {
     let mut accounts = Accounts::load_from(&path);
     assert_eq!(accounts.accounts, vec![notch()]);
     assert!(accounts.selected().is_none());
-    // The account plays, and the save drops the names, their looks and their files.
+    // The offline names, their looks and their files all come back.
+    assert_eq!(accounts.offline, ["Builder_1"]);
+    assert_eq!(accounts.player(), Player::Offline("Builder_1".into()));
+    assert_eq!(accounts.look("Builder_1").model, crate::skins::Model::Slim);
+    // The offline name plays, as it did in the launcher that saved this file.
     let (_, ep) = mock(|_| {});
     let pass = launch_for_game(&ep, Some("test-client"), &store, &mut accounts).unwrap();
-    assert_eq!(pass.session.unwrap().0.uuid, UUID);
+    assert!(pass.session.is_none() && pass.owner.is_some());
+    assert_eq!(accounts.name_arg(), Some("Builder_1"));
     accounts.save_to(&path).unwrap();
     let saved: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(saved["selected"], serde_json::Value::Null);
+    assert_eq!(saved["offline"], serde_json::json!(["Builder_1"]));
+    assert_eq!(saved["offline_selected"], serde_json::json!("Builder_1"));
     assert_eq!(
-        saved,
-        serde_json::json!({ "accounts": accounts.accounts, "selected": UUID })
+        saved["looks"]["builder_1"],
+        serde_json::json!({ "skin": true, "cape": true, "model": "slim" })
     );
-    assert!(!dir.join("skins").exists());
+    assert!(dir.join("skins/builder_1.png").is_file());
+    assert!(dir.join("skins/builder_1.cape.png").is_file());
     // The developer option of 0.2.58 reads as nothing and is not written back.
     let settings = crate::backend::Settings::parse(r#"{"dev_offline": true, "keep_versions": 3}"#);
     let saved = serde_json::to_value(&settings).unwrap();
@@ -1171,11 +1300,12 @@ fn play_as_picks_a_signed_in_account() {
         }],
         ..Accounts::default()
     };
-    a.play_as("abc").unwrap();
+    a.play_as(Player::Microsoft("abc".into())).unwrap();
     assert_eq!(a.selected().unwrap().name, "Ludo");
-    assert!(a.play_as("zzz").is_err());
+    assert!(a.play_as(Player::Microsoft("zzz".into())).is_err());
     assert_eq!(a.selected.as_deref(), Some("abc"));
-    // An accounts.json written now has nothing but the accounts and who plays.
+    // An accounts.json written now has nothing but the accounts, who plays, and the offline
+    // names (none here).
     assert_eq!(
         serde_json::to_string(&Accounts::default()).unwrap(),
         r#"{"accounts":[],"selected":null}"#

@@ -1,19 +1,36 @@
 //! Who plays: the top bar's quick switch (a menu under the account chip) between the signed-in
-//! Microsoft accounts.
+//! Microsoft accounts, the offline names and the name the game made up.
 use super::*;
+use super::servers_page::Field;
+use account::Player;
 
 impl Launcher {
     /// The chip's two lines: the name that plays, and how.
     pub(super) fn who_plays(&self) -> (String, &'static str) {
-        match self.accounts.selected() {
-            Some(a) => (a.name.clone(), tr("Microsoft account")),
-            None => (String::new(), tr("Sign in with Microsoft")),
+        match self.accounts.player() {
+            Player::Microsoft(uuid) => {
+                let name = self
+                    .accounts
+                    .accounts
+                    .iter()
+                    .find(|a| a.uuid == uuid)
+                    .map(|a| a.name.clone())
+                    .unwrap_or_default();
+                (name, tr("Microsoft account"))
+            }
+            Player::Offline(name) => (name, tr("Offline")),
+            Player::GameName => (
+                self.offline_name
+                    .clone()
+                    .unwrap_or_else(|| tr("Player").to_string()),
+                tr("Offline"),
+            ),
         }
     }
 
-    pub(super) fn play_as(&mut self, uuid: &str) {
+    pub(super) fn play_as(&mut self, who: Player) {
         let mut accounts = Accounts::load();
-        let done = accounts.play_as(uuid).and_then(|()| accounts.save());
+        let done = accounts.play_as(who).and_then(|()| accounts.save());
         match done {
             Ok(()) => self.accounts = accounts,
             Err(e) => self.sign_in_state = Some(SignInState::Done(Err(e))),
@@ -21,13 +38,38 @@ impl Launcher {
         self.account_menu = false;
     }
 
-    /// Everyone the player can play as (each account's UUID and name), with how each signs in.
-    pub(super) fn players(&self) -> Vec<(String, String, &'static str)> {
-        self.accounts
+    /// Everyone the player can play as: the accounts, then the offline names, then the name the
+    /// game made up. Each with what shows in the menu (name, how) and the head's UUID, when it
+    /// has one.
+    pub(super) fn players(&self) -> Vec<(Player, String, String, Option<String>)> {
+        let mut out: Vec<_> = self
+            .accounts
             .accounts
             .iter()
-            .map(|a| (a.uuid.clone(), a.name.clone(), tr("Microsoft")))
-            .collect()
+            .map(|a| {
+                (
+                    Player::Microsoft(a.uuid.clone()),
+                    a.name.clone(),
+                    tr("Microsoft").to_string(),
+                    Some(a.uuid.clone()),
+                )
+            })
+            .collect();
+        for n in &self.accounts.offline {
+            out.push((
+                Player::Offline(n.clone()),
+                n.clone(),
+                tr("Offline").to_string(),
+                None,
+            ));
+        }
+        out.push((
+            Player::GameName,
+            tr("The game's own name").to_string(),
+            tr("Offline").to_string(),
+            None,
+        ));
+        out
     }
 
     /// The menu under the account chip, while open.
@@ -36,7 +78,7 @@ impl Launcher {
             return None;
         }
         let t = self.theme;
-        let now = self.accounts.selected().map(|a| a.uuid.clone());
+        let now = self.accounts.player();
         let mut menu = div()
             .id("account-menu")
             .absolute()
@@ -55,8 +97,9 @@ impl Launcher {
                 this.menu_closed_at = Some(event.position);
                 cx.notify();
             }));
-        for (i, (who, name, how)) in self.players().into_iter().enumerate() {
-            let chosen = Some(&who) == now.as_ref();
+        for (i, (who, name, how, head)) in self.players().into_iter().enumerate() {
+            let chosen = who == now;
+            let pick = who.clone();
             menu = menu.child(
                 div()
                     .id(SharedString::from(format!("account-pick-{i}")))
@@ -71,7 +114,7 @@ impl Launcher {
                     .hover(move |s| s.bg(t.plate_soft))
                     .child(
                         self.profile_heads
-                            .draw(Some(who.as_str()), 24., self.scale, &t),
+                            .draw(head.as_deref(), 24., self.scale, &t),
                     )
                     .child(
                         div()
@@ -84,7 +127,7 @@ impl Launcher {
                     )
                     .when(chosen, |d| d.child(div().size(px(6.)).bg(t.accent)))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        this.play_as(&who);
+                        this.play_as(pick.clone());
                         cx.notify();
                     })),
             );
@@ -109,5 +152,37 @@ impl Launcher {
                 })),
         );
         Some(gpui::deferred(menu).with_priority(1))
+    }
+
+    /// Adds the name typed in the Account page's offline field, and plays as it.
+    pub(super) fn add_offline_name(&mut self) {
+        let name = self.servers.value(Field::OfflineName).trim().to_string();
+        if name.is_empty() {
+            return;
+        }
+        self.play_as(Player::Offline(name));
+        if !matches!(self.sign_in_state, Some(SignInState::Done(Err(_)))) {
+            self.servers.text(Field::OfflineName).set(String::new());
+        }
+    }
+
+    /// Forgets an offline name and its skin.
+    pub(super) fn forget_offline(&mut self, name: &str) {
+        let mut accounts = Accounts::load();
+        if accounts.remove_offline(name).is_ok() && accounts.save().is_ok() {
+            self.accounts = accounts;
+            if self
+                .skin
+                .as_ref()
+                .is_some_and(|p| p.name.eq_ignore_ascii_case(name))
+            {
+                self.skin = None;
+            }
+        }
+    }
+
+    /// Enter in the offline name field.
+    pub(super) fn offline_name_enter(&mut self) {
+        self.add_offline_name();
     }
 }

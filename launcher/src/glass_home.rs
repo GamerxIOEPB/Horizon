@@ -315,12 +315,7 @@ impl Launcher {
                         ("when", &last_played(when)),
                     ],
                 ),
-                // Signed out, the button says "Sign in to play": the line says the same.
-                None if self.owner == Some(false)
-                    && !horizon_launcher::developer_offline::selected() =>
-                {
-                    tr("You haven't played this one yet. Sign in to start.").into()
-                }
+                // Not prepared yet, or never played: the button says what a press does.
                 None => tr("You haven't played this one yet. Press Play to start.").into(),
             },
             (None, None) => String::new(),
@@ -780,15 +775,7 @@ impl Launcher {
                             cx.notify();
                         }))
                     }
-                    // No account here owns the game: the button says "Sign in to play", so a
-                    // press signs in, as the top bar's Sign in with Microsoft does.
-                    (None, PlayPress::Nothing) if owner == Some(false) => {
-                        main.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.picker.open = false;
-                            this.sign_in_to_play();
-                            cx.notify();
-                        }))
-                    }
+                    // The keychain is still being read, or a game is starting: wait.
                     (None, PlayPress::Nothing) => main.opacity(0.5).cursor_default(),
                 };
                 // The gradient's far end leans away from the label's ink (deeper under white

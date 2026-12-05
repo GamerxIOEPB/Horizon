@@ -482,10 +482,11 @@ pub(crate) fn segments<T: Copy + PartialEq + 'static>(
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PlayPress {
     Play,
-    /// Not prepared, for an account that owns the game: prepare it (from the player's install,
-    /// else downloaded from Mojang for that account), then play, as the official launcher does.
+    /// Not prepared: prepare it (from the player's install, else downloaded from Mojang for an
+    /// account that owns the game), then play, as the official launcher does. Without an owner
+    /// the install prepares offline (an offline name plays without an account).
     PrepareThenPlay,
-    /// Not prepared and no owner (signing in comes first), or busy preparing or playing.
+    /// Busy preparing or playing, or the keychain still being read.
     Nothing,
 }
 
@@ -535,23 +536,22 @@ pub(crate) fn sign_in_change(
     Some(next)
 }
 
-/// `owner`: whether an account here owns the game, by the keychain (`Launcher::owner`).
+/// `owner`: whether an account here owns the game, by the keychain (`Launcher::owner`) — what
+/// downloads need; the game itself also plays offline.
 pub(crate) fn play_press(prepared: bool, owner: Option<bool>, busy: bool) -> PlayPress {
     match (prepared, owner) {
         _ if busy => PlayPress::Nothing,
         (true, _) => PlayPress::Play,
-        (false, Some(true)) => PlayPress::PrepareThenPlay,
-        (false, _) => PlayPress::Nothing,
+        (false, Some(_)) => PlayPress::PrepareThenPlay,
+        (false, None) => PlayPress::Nothing,
     }
 }
 
 /// What Play's button says for `press`, so its label is what a click does: "Prepare & play"
-/// when it prepares first, "Sign in to play" when no account here owns the game (it does
-/// nothing then), "Play" otherwise (dimmed while the keychain is still being read).
-pub(crate) fn play_label(press: PlayPress, owner: Option<bool>) -> &'static str {
-    match (press, owner) {
-        (PlayPress::PrepareThenPlay, _) => "Prepare & play",
-        (PlayPress::Nothing, Some(false)) => "Sign in to play",
+/// when it prepares first, "Play" otherwise (dimmed while the keychain is still being read).
+pub(crate) fn play_label(press: PlayPress, _owner: Option<bool>) -> &'static str {
+    match press {
+        PlayPress::PrepareThenPlay => "Prepare & play",
         _ => "Play",
     }
 }
