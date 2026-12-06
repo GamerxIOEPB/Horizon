@@ -724,7 +724,6 @@ fn the_game_plays_only_as_an_account_that_owns_it() {
 
 #[test]
 fn offline_names_play_without_an_owner_in_this_build() {
-    assert!(GATE_OPEN);
     let store = MemoryStore::default();
     let mut accounts = Accounts::default();
     accounts

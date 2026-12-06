@@ -7,8 +7,6 @@ use std::process::{Command, Output, Stdio};
 
 const NOT_PREPARED: &str = "is not prepared yet";
 const ASKED_FOR_ACCOUNT: &str = "Sign in with a Microsoft account";
-const DOWNLOAD_REFUSED: &str =
-    "error: Sign in with a Microsoft account that owns Minecraft: Java Edition to download 26.3 from Mojang.";
 
 /// Fresh homes with one installed (not prepared) version and an offline name, no account.
 fn home(name: &str) -> PathBuf {
