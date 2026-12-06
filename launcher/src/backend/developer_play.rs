@@ -13,18 +13,16 @@ pub fn client_as(tag: &str, who: Option<&account::Player>) -> Result<Command, St
         crate::developer_offline::require_capability(tag)?;
         None
     } else {
-        Some(
-            match who {
-                None => account::session_for_game(&game_home()).map_err(|refused| {
-                    // A keyring that didn't answer isn't a missing sign-in (#12179).
-                    match refused.keyring {
-                        Some(why) => why,
-                        None => hint(refused.to_string()),
-                    }
-                }),
-                Some(who) => account::session_for_game_as(&game_home(), who).map_err(hint),
-            }?,
-        )
+        Some(match who {
+            None => account::session_for_game(&game_home()).map_err(|refused| {
+                // A keyring that didn't answer isn't a missing sign-in (#12179).
+                match refused.keyring {
+                    Some(why) => why,
+                    None => hint(refused.to_string()),
+                }
+            }),
+            Some(who) => account::session_for_game_as(&game_home(), who).map_err(hint),
+        }?)
     };
     if let Err(e) = need_prepared(tag) {
         account::discard_unread_sessions();

@@ -79,7 +79,17 @@ fn a_kept_look_reaches_the_game_only_with_its_files() {
     let (good, bad) = (root.join("alex.png"), root.join("big.png"));
     std::fs::write(&good, png(&mapped(64))).unwrap();
     std::fs::write(&bad, png(&image::RgbaImage::new(128, 128))).unwrap();
-    let look = |dir: &Path| env(dir, "Alex", &Look { model: Model::Slim, skin: true, cape: true });
+    let look = |dir: &Path| {
+        env(
+            dir,
+            "Alex",
+            &Look {
+                model: Model::Slim,
+                skin: true,
+                cape: true,
+            },
+        )
+    };
     // Nothing kept yet: the game gets nothing, though the look says otherwise.
     assert!(look(&root).is_empty());
     keep(&root, "alex", &good, false).unwrap();
@@ -88,9 +98,15 @@ fn a_kept_look_reaches_the_game_only_with_its_files() {
     assert_eq!(
         said,
         vec![
-            (SKIN_ENV, root.join("alex.png").to_string_lossy().into_owned()),
+            (
+                SKIN_ENV,
+                root.join("alex.png").to_string_lossy().into_owned()
+            ),
             (MODEL_ENV, "slim".to_string()),
-            (CAPE_ENV, root.join("alex.cape.png").to_string_lossy().into_owned()),
+            (
+                CAPE_ENV,
+                root.join("alex.cape.png").to_string_lossy().into_owned()
+            ),
         ]
     );
     // A skin too big is refused before anything is written over the good one.

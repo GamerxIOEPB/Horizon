@@ -1586,10 +1586,8 @@ fn execute(command: Cmd, as_json: bool) -> Result<i32, String> {
             }
             // Who plays this launch only: an account, or an offline name.
             let who = account.map(|who| resolve_player(&who));
-            let mut cmd = backend::client_as(
-                &instance.resolve_version(version.as_deref())?,
-                who.as_ref(),
-            )?;
+            let mut cmd =
+                backend::client_as(&instance.resolve_version(version.as_deref())?, who.as_ref())?;
             instances::apply(&mut cmd, &instance)?;
             if let Some(code) = join {
                 backend::join_friend(&mut cmd, &code)?;

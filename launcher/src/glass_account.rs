@@ -7,8 +7,8 @@
 //! makes a new one), each offline name's skin (a pencil in its chip) and the skin panel, the
 //! sign-in's code, progress and problems.
 
-use super::*;
 use super::servers_page::Field;
+use super::*;
 use crate::glass_ui::{self as ui, white, Tone};
 use account::Player;
 use horizon_theme::glass::{fill, ink, radius};
@@ -57,7 +57,9 @@ impl Launcher {
             ),
             Player::GameName => (
                 None,
-                self.offline_name.clone().unwrap_or_else(|| tr("Player").to_string()),
+                self.offline_name
+                    .clone()
+                    .unwrap_or_else(|| tr("Player").to_string()),
                 (Tone::Off, tr("Offline · single player and LAN worlds")),
             ),
         };
@@ -163,9 +165,7 @@ impl Launcher {
                                     this.offline_name = Some(name);
                                     this.accounts = Accounts::load();
                                 }
-                                Err(e) => {
-                                    this.sign_in_state = Some(SignInState::Done(Err(e)))
-                                }
+                                Err(e) => this.sign_in_state = Some(SignInState::Done(Err(e))),
                             }
                             cx.notify();
                         }),

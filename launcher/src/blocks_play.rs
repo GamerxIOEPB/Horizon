@@ -195,16 +195,14 @@ impl Launcher {
                         cx.notify();
                     })),
                 ),
-            Some(false) => div()
-                .flex()
-                .gap(px(8.))
-                .child(prepare)
-                .child(microsoft::sign_in_button("prepare-sign-in", &t).on_click(
-                    cx.listener(|this, _: &ClickEvent, _, cx| {
+            Some(false) => div().flex().gap(px(8.)).child(prepare).child(
+                microsoft::sign_in_button("prepare-sign-in", &t).on_click(cx.listener(
+                    |this, _: &ClickEvent, _, cx| {
                         this.sign_in_to_play();
                         cx.notify();
-                    }),
+                    },
                 )),
+            ),
             None => div().child(prepare),
         };
         let owner = self.owner == Some(true);

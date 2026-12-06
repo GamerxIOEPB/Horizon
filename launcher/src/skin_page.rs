@@ -192,19 +192,21 @@ impl Launcher {
                 },
             ))
         };
-        let mut skin_buttons = div()
-            .flex()
-            .flex_wrap()
-            .gap(px(6.))
-            .child(pick("skin-choose", "Choose a skin…", false, cx));
+        let mut skin_buttons = div().flex().flex_wrap().gap(px(6.)).child(pick(
+            "skin-choose",
+            "Choose a skin…",
+            false,
+            cx,
+        ));
         if look.skin {
             skin_buttons = skin_buttons.child(drop("skin-remove", "Default skin", false, cx));
         }
-        let mut cape_buttons = div()
-            .flex()
-            .flex_wrap()
-            .gap(px(6.))
-            .child(pick("cape-choose", "Choose a cape…", true, cx));
+        let mut cape_buttons = div().flex().flex_wrap().gap(px(6.)).child(pick(
+            "cape-choose",
+            "Choose a cape…",
+            true,
+            cx,
+        ));
         if look.cape {
             cape_buttons = cape_buttons.child(drop("cape-remove", "No cape", true, cx));
         }

@@ -25,7 +25,14 @@ impl Launcher {
                     return;
                 }
             };
-            if let Some(account::GameSession { file, offline, env, name, look_env }) = pass {
+            if let Some(account::GameSession {
+                file,
+                offline,
+                env,
+                name,
+                look_env,
+            }) = pass
+            {
                 // A session means an owner (downloads need one); an offline start leaves what
                 // the keychain's last answers said.
                 if file.is_some() {

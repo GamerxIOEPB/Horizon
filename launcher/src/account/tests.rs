@@ -835,7 +835,10 @@ fn an_offline_name_plays_without_a_session_and_says_its_name() {
     );
     let env = accounts.look_env();
     assert_eq!(
-        env.iter().find(|(k, _)| *k == crate::skins::SKIN_ENV).unwrap().1,
+        env.iter()
+            .find(|(k, _)| *k == crate::skins::SKIN_ENV)
+            .unwrap()
+            .1,
         skin.to_string_lossy().into_owned()
     );
     assert!(env.iter().all(|(k, _)| *k != crate::skins::CAPE_ENV));

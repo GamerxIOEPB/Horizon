@@ -1,7 +1,7 @@
 //! Who plays: the top bar's quick switch (a menu under the account chip) between the signed-in
 //! Microsoft accounts, the offline names and the name the game made up.
-use super::*;
 use super::servers_page::Field;
+use super::*;
 use account::Player;
 
 impl Launcher {
