@@ -12,14 +12,11 @@ name: launcher
 # signing stays on main (tests/test_launcher_workflow.py).
 # Linux ships two archives of one binary: the .tar.gz the launcher updates itself from, and an
 # AppImage (packaging/linux/appimage.sh) for players without a distribution package, which replaces
-# itself instead (launcher/src/backend.rs).
-# macOS: Apple Silicon, and Intel cross-built for x86_64-apple-darwin on the same runner, its tests and smoke test
-# under Rosetta 2 (#1161). With the repository variable MACOS_SIGN_IDENTITY set, Horizon.app and the .dmg are signed with
-# Developer ID, notarized and stapled, from the runner's signing keychain (packaging/macos/README.md);
-# unset (forks) or off main, they are signed ad hoc.
-# Windows ships each architecture's launcher in its ZIP (what a launcher updates itself from) and as
-# horizon-launcher-setup.exe or horizon-launcher-setup-arm64.exe, which opens the per-user installer instead of Home
-# (launcher/src/installer.rs).
+# itself instead (launcher/src/backend.rs). Windows ships each architecture's launcher in its ZIP (what a
+# launcher updates itself from) and as horizon-launcher-setup.exe or horizon-launcher-setup-arm64.exe,
+# which opens the per-user installer instead of Home (launcher/src/installer.rs). macOS: this fork ships
+# none (no Mac runner and no game builds to smoke-test against); a fork that wants them puts the macos
+# entries back in the matrix (upstream builds them on a Mac mini, packaging/macos).
 #   gh workflow run launcher --ref <branch>                    # dry run: builds everything, publishes nothing
 #   gh workflow run launcher --ref main -f dry_run=false -f force=true
 
@@ -155,17 +152,6 @@ jobs:
             os: ubuntu-22.04
             asset: horizon-launcher-linux-x86_64.tar.gz
             binary: horizon-launcher
-          - name: macos
-            mac: true
-            asset: horizon-launcher-macos-arm64.zip
-            binary: horizon-launcher
-            mac_arch: arm64
-          - name: macos-x64
-            mac: true
-            target: x86_64-apple-darwin
-            asset: horizon-launcher-macos-x64.zip
-            binary: horizon-launcher
-            mac_arch: x64
           - name: windows
             os: windows-latest
             asset: horizon-launcher-windows-x64.zip
@@ -184,10 +170,8 @@ jobs:
             setup_asset: horizon-launcher-setup-arm64.exe
             # The C runtime linked in, so the standalone ARM64 launcher needs no redistributable.
             rustflags: -C target-feature=+crt-static
-    runs-on: ${{ matrix.mac && (needs.decide.outputs.main == 'true' && (vars.MAC_RUNNER || 'ludovics-mac-mini') || 'macos-15') || matrix.os }}
-    # Notarizing the app and then the .dmg can take a few minutes each. The Mac mini's builds (main) may first wait
-    # up to 60 min for their turn at compiling (tools/compile_lock.py); the leg itself took 5-6 min on 2026-11-20.
-    timeout-minutes: ${{ matrix.mac && needs.decide.outputs.main == 'true' && 90 || matrix.mac && 60 || 40 }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
     env:
       RUSTFLAGS: ${{ matrix.rustflags }}
       # Where cargo puts the launcher: target/release, or target/<target>/release for another target.
@@ -229,25 +213,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libfontconfig-dev libvulkan-dev libasound2-dev patchelf
-      - name: Metal shaders compiled now, or at run time without the Metal toolchain
-        # GPUI compiles its Metal shaders when it builds; the Mac mini has Xcode without the Metal toolchain
-        # (xcodebuild -downloadComponent MetalToolchain), so there they are compiled when the launcher starts.
-        if: runner.os == 'macOS'
-        run: |
-          if ! xcrun metal --version > /dev/null 2>&1; then
-            echo "::notice::No Metal toolchain on this runner: GPUI compiles its shaders at run time"
-            echo "LAUNCHER_FEATURES=gpui_platform/runtime_shaders" >> "$GITHUB_ENV"
-          fi
-      # On the Mac mini (main's builds), the tests and the launcher compile in one turn at compiling with the other
-      # jobs on that machine (tools/compile_lock.py), exec'd so a cancelled job's signals reach the turn's holder;
-      # the two steps below then only run the tests and find the launcher built. Branch builds run on GitHub's Macs.
-      - name: The launcher and its tests, compiled in their turn
-        if: matrix.mac && needs.decide.outputs.main == 'true'
-        run: |
-          compile='cargo test --release --locked --no-run ${{ matrix.target && format('--target {0}', matrix.target) || '' }} ${LAUNCHER_FEATURES:+--features "$LAUNCHER_FEATURES"} && cargo build --release --locked ${{ matrix.target && format('--target {0}', matrix.target) || '' }} ${LAUNCHER_FEATURES:+--features "$LAUNCHER_FEATURES"}'
-          [ ! -f ../tools/ci/compile-lock.sh ] || exec bash ../tools/ci/compile-lock.sh build -- bash -c "$compile"
-          echo "  compile lock: this ref has no tools/ci/compile-lock.sh: compiling without a turn"
-          exec bash -c "$compile"
       # Binary and integration tests link the library without cfg(test), so its fallback
       # test_home does not isolate them. Use pr_ready's scratch-home convention for every target.
       - name: Test every launcher target in a scratch home
@@ -309,24 +274,21 @@ jobs:
           retry() { for i in 1 2 3 4; do "$@" && return 0; sleep $((i * 15)); done; return 1; }
           retry "$launcher" versions
           "$launcher" links --json
-          # The Intel Mac launcher can come out before any game build has its asset (#1161): then there is nothing
-          # to install yet. Only that entry skips, and only on a version list that parsed and had no build here
-          # (exit 3); a launcher or a script that fails still fails the step. "Here" is what `install latest` takes:
-          # a release that isn't a pre-release (backend.rs, install_tag), so an older pre-release with an Intel
-          # build doesn't count. The Windows ARM64 launcher always has
+          # This fork publishes no game builds: when no game build has an asset for this platform, there
+          # is nothing to install (the launcher's own answer, exit 3) and the install part skips. A launcher
+          # or a script that fails still fails the step. "Here" is what `install latest` takes: a release
+          # that isn't a pre-release (backend.rs, install_tag). The Windows ARM64 launcher always has
           # one: it installs the x64 build where a release has no ARM64 one (backend.rs, GAME_FALLBACK).
-          if [[ "${{ matrix.name }}" == macos-x64 ]]; then
-            versions=$(retry "$launcher" --json versions)
-            no_build='import json, sys; sys.exit(3 if not any(r["available_here"] and not r["prerelease"] for r in json.load(sys.stdin)) else 0)'
-            status=0
-            python3 -c "$no_build" <<<"$versions" || status=$?
-            if [[ $status == 3 ]]; then
-              echo "::warning::No game build has an asset for ${{ matrix.name }} yet: install not tested"
-              rm -rf "$HORIZON_LAUNCHER_HOME"
-              exit 0
-            fi
-            [[ $status == 0 ]] || exit $status
+          versions=$(retry "$launcher" --json versions)
+          no_build='import json, sys; sys.exit(3 if not any(r["available_here"] and not r["prerelease"] for r in json.load(sys.stdin)) else 0)'
+          status=0
+          python3 -c "$no_build" <<<"$versions" || status=$?
+          if [[ $status == 3 ]]; then
+            echo "::warning::No game build has an asset for ${{ matrix.name }} yet: install not tested"
+            rm -rf "$HORIZON_LAUNCHER_HOME"
+            exit 0
           fi
+          [[ $status == 0 ]] || exit $status
           retry "$launcher" install latest
           "$launcher" versions --installed
           # `install latest` is the Nightly since #3342 (versions/nightly-<date>-<commit>), a vX.Y.Z before.
@@ -363,38 +325,22 @@ jobs:
             rm -rf "$setup"
           fi
           rm -rf "$HORIZON_LAUNCHER_HOME"
-      - name: The signing keychain, unlocked
-        if: needs.decide.outputs.main == 'true' && runner.os == 'macOS' && vars.MACOS_SIGN_IDENTITY != ''
-        env:
-          MACOS_SIGN_IDENTITY: ${{ vars.MACOS_SIGN_IDENTITY }}
-        run: ../packaging/macos/keychain.sh unlock
       - name: Package
-        env:
-          MACOS_SIGN_IDENTITY: ${{ needs.decide.outputs.main == 'true' && vars.MACOS_SIGN_IDENTITY || '' }}
         run: |
           rm -rf dist out && mkdir -p out
-          if [[ "$RUNNER_OS" == "macOS" ]]; then
-            # Horizon.app, zipped (self-update) and in a .dmg (installer), signed (and notarized with
-            # Developer ID): packaging/macos.
-            python3 -m venv "$RUNNER_TEMP/dmg" && "$RUNNER_TEMP/dmg/bin/pip" install --quiet dmgbuild==1.6.5
-            version=${HORIZON_LAUNCHER_VERSION:-$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)}
-            DMGBUILD="$RUNNER_TEMP/dmg/bin/dmgbuild" ../packaging/macos/package.sh "$BIN/${{ matrix.binary }}" "$version" out ${{ matrix.mac_arch }}
-            rm -rf out/Horizon.app
+          version=${HORIZON_LAUNCHER_VERSION:-$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)}
+          if [[ "$RUNNER_OS" == "Linux" ]]; then
+            # The .tar.gz below is what the launcher updates itself from; the AppImage is what a
+            # player downloads and double-clicks, and it replaces itself instead
+            # (packaging/linux/appimage.sh, launcher/src/backend.rs).
+            ../packaging/linux/appimage.sh "$BIN/${{ matrix.binary }}" "$version" out
+          fi
+          mkdir -p dist
+          cp "$BIN/${{ matrix.binary }}" dist/
+          if [[ "${{ matrix.asset }}" == *.tar.gz ]]; then
+            (cd dist && tar czf ../out/${{ matrix.asset }} ${{ matrix.binary }})
           else
-            version=${HORIZON_LAUNCHER_VERSION:-$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)}
-            if [[ "$RUNNER_OS" == "Linux" ]]; then
-              # The .tar.gz below is what the launcher updates itself from; the AppImage is what a
-              # player downloads and double-clicks, and it replaces itself instead
-              # (packaging/linux/appimage.sh, launcher/src/backend.rs).
-              ../packaging/linux/appimage.sh "$BIN/${{ matrix.binary }}" "$version" out
-            fi
-            mkdir -p dist
-            cp "$BIN/${{ matrix.binary }}" dist/
-            if [[ "${{ matrix.asset }}" == *.tar.gz ]]; then
-              (cd dist && tar czf ../out/${{ matrix.asset }} ${{ matrix.binary }})
-            else
-              (cd dist && 7z a ../out/${{ matrix.asset }} ${{ matrix.binary }})
-            fi
+            (cd dist && 7z a ../out/${{ matrix.asset }} ${{ matrix.binary }})
           fi
           ls -l out
       - name: Setup exe (Windows)
@@ -408,9 +354,6 @@ jobs:
           name: ${{ matrix.asset }}
           path: launcher/out/*
           retention-days: 3
-      - name: The signing keychain, locked again
-        if: always() && needs.decide.outputs.main == 'true' && runner.os == 'macOS' && vars.MACOS_SIGN_IDENTITY != ''
-        run: ../packaging/macos/keychain.sh lock
 
   sign:
     needs: [decide, build]

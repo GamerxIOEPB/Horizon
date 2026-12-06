@@ -297,7 +297,7 @@ class BranchBuilds(unittest.TestCase):
     def assert_safe(self, jobs):
         """Hosted, unsigned (throwaway key only), no protected environment, no cache saved, nothing published, and
         no token that writes."""
-        self.assertTrue(any(job["job"] == "build macos" for job in jobs))
+        self.assertTrue(any(job["job"] == "build linux" for job in jobs))
         for job in jobs:
             where = job["job"]
             self.assertTrue(job["hosted"], f"{where} runs on {job['runs_on']}")
@@ -359,14 +359,6 @@ class BranchBuilds(unittest.TestCase):
                 outputs, jobs = run(event, "refs/heads/main", inputs)
                 self.assertEqual((outputs["main"], outputs["dry_run"]), ("true", "false"))
                 by_name = {job["job"]: job for job in jobs}
-                for leg in ("build macos", "build macos-x64"):
-                    mac = by_name[leg]
-                    self.assertEqual(mac["runs_on"], VARS["MAC_RUNNER"])
-                    names = [step["name"] for step in mac["steps"]]
-                    self.assertIn("The signing keychain, unlocked", names)
-                    self.assertIn("The signing keychain, locked again", names)
-                    package = next(step for step in mac["steps"] if step["name"] == "Package")
-                    self.assertEqual(package["env"]["MACOS_SIGN_IDENTITY"], VARS["MACOS_SIGN_IDENTITY"])
                 self.assertTrue(any(saves_cache(step) for step in by_name["build linux"]["steps"]))
                 self.assertEqual(by_name["sign"]["environment"], "release")
                 self.assertTrue(SIGNING_SECRETS <= by_name["sign"]["secrets"])
@@ -383,7 +375,6 @@ class BranchBuilds(unittest.TestCase):
         outputs, jobs = run("workflow_dispatch", "refs/heads/main", {"dry_run": True, "force": False})
         self.assertEqual((outputs["main"], outputs["dry_run"]), ("true", "true"))
         by_name = {job["job"]: job for job in jobs}
-        self.assertEqual(by_name["build macos"]["runs_on"], VARS["MAC_RUNNER"])
         self.assertEqual(by_name["sign"]["environment"], "")
         self.assertEqual(by_name["sign"]["secrets"] & SIGNING_SECRETS, set())
         self.assertNotIn("publish", by_name)
