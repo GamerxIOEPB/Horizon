@@ -711,7 +711,7 @@ fn the_game_plays_only_as_an_account_that_owns_it() {
         cape: None,
     });
     accounts
-        .play_as(account::Player::Microsoft("other".into()))
+        .play_as(Player::Microsoft("other".into()))
         .unwrap();
     let refused = launch_for_game(&ep, Some("test-client"), &store, &mut accounts).unwrap_err();
     assert!(refused
@@ -824,7 +824,7 @@ fn an_offline_name_plays_without_a_session_and_says_its_name() {
     let dir = std::env::temp_dir().join(format!("horizon-offline-look-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let (skin, cape) = crate::skins::files(&dir, "builder_1");
+    let (skin, _cape) = crate::skins::files(&dir, "builder_1");
     std::fs::write(&skin, b"skin").unwrap();
     accounts.looks.insert(
         "builder_1".into(),
@@ -2572,13 +2572,26 @@ fn a_launch_as_another_account_leaves_the_selected_one() {
     });
     // This launch plays as Alex: it is Alex who is told to sign in again (Notch owning the game
     // doesn't let Alex play), and Notch is still the one `account select` picked.
-    let refused = launch_as(&offline(), Some("test-client"), &store, &mut accounts, alex);
+    let refused = launch_as(
+        &offline(),
+        Some("test-client"),
+        &store,
+        &mut accounts,
+        &Player::Microsoft(alex.into()),
+    );
     assert!(refused
         .unwrap_err()
         .starts_with("Alex is no longer signed in"));
     assert_eq!(accounts.selected.as_deref(), Some(UUID));
     // Notch plays with the last answer while the services can't be reached.
-    let pass = launch_as(&offline(), Some("test-client"), &store, &mut accounts, UUID).unwrap();
+    let pass = launch_as(
+        &offline(),
+        Some("test-client"),
+        &store,
+        &mut accounts,
+        &Player::Microsoft(UUID.into()),
+    )
+    .unwrap();
     assert!(pass.session.is_none() && pass.offline.is_some());
     // An account that isn't in the launcher is refused, and changes nothing either.
     let gone = launch_as(
@@ -2586,7 +2599,7 @@ fn a_launch_as_another_account_leaves_the_selected_one() {
         Some("test-client"),
         &store,
         &mut accounts,
-        "not-signed-in",
+        &Player::Microsoft("not-signed-in".into()),
     );
     assert_eq!(gone.unwrap_err(), "That account isn't signed in.");
     assert_eq!(accounts.selected.as_deref(), Some(UUID));

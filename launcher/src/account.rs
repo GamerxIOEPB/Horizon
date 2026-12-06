@@ -1935,7 +1935,7 @@ impl Accounts {
         if !valid_offline_name(name) {
             return Err(crate::i18n::trf(
                 "{name}: an offline name is 3 to 16 letters, digits or _",
-                &[("name", &name)],
+                &[("name", name)],
             ));
         }
         if let Some(kept) = self.offline.iter().find(|n| n.eq_ignore_ascii_case(name)) {
