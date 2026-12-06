@@ -3,24 +3,20 @@ name: checks
 # requires, so it runs in every run of this workflow, even a cancelled one: a skipped job counts as passed, and every
 # run must report a real verify (a pull request that changes no Rust skips its Rust parts or finishes them in seconds).
 # native-clippy: Windows and macOS lint the server build and OS-specific crates after Linux lint passes; documentation-only
-# pull requests skip it. Disposable hosted runners keep forks away from the Mac mini's release and parity data.
-# parity: the vanilla harnesses a pull request's changes can affect, on the Mac mini's runner, which holds the
-# maintainer's own Minecraft files (Horizon never downloads the game); .github/workflows/parity.yml. Only for a pull
-# request that changes a harness, oracle, probe or the runner: the rest are checked on main by parity-main. A fork's pull
-# request runs it only when a maintainer adds the run-parity label (.github/workflows/run-parity.yml), so labels
-# never start this workflow. See docs/release-flow.md.
+# pull requests skip it. This fork runs the Linux parts on GitHub's hosted runners (upstream uses Blacksmith's, and
+# the vanilla-parity harness workflows are not part of this fork).
 on:
   push:
     branches: [main]
   pull_request:
     types: [opened, synchronize, reopened]
   # The merge queue: main plus the queued pull requests ahead, checked as main's pushes are (the whole workspace, the
-  # launcher). verify is the check the queue waits for; parity and the pull request's crate selection skip it.
+  # launcher). verify is the check the queue waits for; the pull request's crate selection skips it.
   merge_group:
     types: [checks_requested]
-  # A maintainer's try run of any branch here, without a pull request (docs/ci-runners.md#try-runs):
+  # A try run of any branch here, without a pull request (docs/ci-runners.md#try-runs):
   # `gh workflow run checks --ref <branch>` runs verify's parts on main's disks, which it never saves; the inputs add
-  # the jobs below that run by hand only. A fork cannot start it: dispatching takes write access to this repository.
+  # the jobs below that run by hand only. Dispatching takes write access to this repository.
   workflow_dispatch:
     inputs:
       windows:
@@ -29,10 +25,6 @@ on:
         default: false
       arm64:
         description: Also run the Windows ARM64 game and launcher job (about 90 minutes)
-        type: boolean
-        default: false
-      jfr:
-        description: Also run the JFR analysis on the Linux game runner
         type: boolean
         default: false
 permissions:
@@ -672,7 +664,7 @@ jobs:
   verify:
     needs: [verify-scope, verify-tree, verify-lint, verify-server, verify-launcher, verify-test, verify-mod-api, verify-windows-wasm-cache, native-clippy]
     if: always()
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -908,59 +900,4 @@ jobs:
           export HORIZON_LAUNCHER_TRASH="$scratch/trash" HORIZON_LAUNCHER_CLIPBOARD="$scratch/clipboard"
           export HORIZON_LAUNCHER_DESKTOP="$scratch/desktop"
           cargo +stable test --release --locked
-  # Most pull requests leave the harnesses to parity-main, which runs them on main a batch of merges at a time
-  # (.github/workflows/parity-main.yml; releases wait for it). A pull request still runs them itself when it changes
-  # a harness, an oracle, a probe or the runner, or carries the run-parity label (run-parity.yml, when it is added).
-  parity-scope:
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-    # A git diff of this repository's own branch: one of our small runners (horizon-light, docs/ci-runners.md).
-    runs-on: ${{ vars.SELF_HOSTED_CI != 'off' && fromJSON('["self-hosted", "linux", "horizon-light"]') || 'ubuntu-24.04' }}
-    outputs:
-      run: ${{ steps.scope.outputs.run }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-      - id: scope
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          LABELS: ${{ join(github.event.pull_request.labels.*.name, ' ') }}
-        run: |
-          changed=$(git diff --name-only "$(git merge-base "$BASE_SHA" HEAD)" HEAD)
-          harness=$(grep -E '^(tools/test_[a-z0-9_]+_parity\.py|tools/(parity[a-z_]*|lab)\.py|tools/parity_hosts\.json|mods/horizon/src/test/|crates/[^/]+/examples/|crates/horizon-client/src/game/[a-z_]*(fixture|harness)\.rs|\.github/workflows/parity[a-z-]*\.yml)' <<< "$changed" || true)
-          if [ -n "$harness" ] || [[ " $LABELS " == *" run-parity "* ]] || [[ " $LABELS " == *" frame-identity "* ]]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-            echo "The pull request runs its harnesses: ${harness:-label run-parity}"
-          else
-            echo "run=false" >> "$GITHUB_OUTPUT"
-            echo "No harness, oracle, probe or runner change: parity-main checks this on main"
-          fi
-  parity:
-    needs: parity-scope
-    if: needs.parity-scope.outputs.run == 'true'
-    uses: ./.github/workflows/parity.yml
-    with:
-      base: ${{ github.event.pull_request.base.sha }}
-      head: ${{ github.event.pull_request.head.sha }}
-      full: ${{ contains(github.event.pull_request.labels.*.name, 'full-parity') }}
-      frame_identity: ${{ contains(github.event.pull_request.labels.*.name, 'frame-identity') }}
-  # JFR analysis uses JDK-generated fixture recordings on the self-hosted Linux runner.
-  # Start a manual checks dispatch with: gh workflow run checks --ref <branch> -f jfr=true.
-  jfr-analysis:
-    if: github.event_name == 'workflow_dispatch' && inputs.jfr
-    runs-on: [self-hosted, linux, horizon-game]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.12'
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '25'
-      - name: Verify streaming JFR analysis against the JDK exporter
-        run: python tools/test_jfr.py
-      - name: Verify ZGC pause and allocation event interpretation
-        run: python tools/test_jfr.py --gc zgc
+
