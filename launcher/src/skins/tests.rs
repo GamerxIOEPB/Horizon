@@ -76,7 +76,8 @@ fn a_kept_look_reaches_the_game_only_with_its_files() {
     let root = std::env::temp_dir().join(format!("horizon-skins-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
-    let (good, bad) = (root.join("alex.png"), root.join("big.png"));
+    let (good, bad) = (root.join("src/alex.png"), root.join("src/big.png"));
+    std::fs::create_dir_all(root.join("src")).unwrap();
     std::fs::write(&good, png(&mapped(64))).unwrap();
     std::fs::write(&bad, png(&image::RgbaImage::new(128, 128))).unwrap();
     let look = |dir: &Path| {

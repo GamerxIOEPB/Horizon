@@ -694,16 +694,18 @@ fn any_owner_opens_the_gate_and_the_one_who_plays_brings_the_session() {
 fn the_game_plays_only_as_an_account_that_owns_it() {
     let store = MemoryStore::default();
     let (_, ep) = mock(|_| {});
-    // No account: no game.
-    let refused = launch_for_game(&ep, Some("test-client"), &store, &mut Accounts::default());
-    assert_eq!(refused.unwrap_err(), NoOwner::default());
+    // No account: the game still starts, under its own name (this build plays without an owner;
+    // `launch` itself still refuses, which is what downloads go through).
+    let pass = launch_for_game(&ep, Some("test-client"), &store, &mut Accounts::default()).unwrap();
+    assert!(pass.session.is_none() && pass.owner.is_none());
     // An owner, none selected: it plays, with its session.
     let mut accounts = signed_in(&store, &secrets("mc-token", true));
     accounts.selected = None;
     let pass = launch_for_game(&ep, Some("test-client"), &store, &mut accounts).unwrap();
     assert_eq!(pass.session.unwrap().0.name, "Notch");
     assert_eq!(accounts.selected.as_deref(), Some(UUID));
-    // Another account plays: Notch owning the game doesn't let it play under a name of its own.
+    // Another account plays: with no tokens of its own it starts offline, said why (Notch
+    // owning the game doesn't give Alex a session).
     accounts.accounts.push(Account {
         uuid: "other".into(),
         name: "Alex".into(),
@@ -711,15 +713,18 @@ fn the_game_plays_only_as_an_account_that_owns_it() {
         cape: None,
     });
     accounts.play_as(Player::Microsoft("other".into())).unwrap();
-    let refused = launch_for_game(&ep, Some("test-client"), &store, &mut accounts).unwrap_err();
-    assert!(refused
-        .to_string()
-        .starts_with("Alex is no longer signed in"));
-    // The services say the account that plays doesn't own the game.
+    let pass = launch_for_game(&ep, Some("test-client"), &store, &mut accounts).unwrap();
+    assert!(pass.session.is_none());
+    assert!(pass
+        .offline
+        .as_deref()
+        .is_some_and(|s| s.starts_with("Alex is no longer signed in")));
+    // The services say the account that plays doesn't own the game: the game starts offline all
+    // the same (only the downloads still need an owner).
     let (_, ep) = mock(|m| m.owns_game = false);
     let mut accounts = signed_in(&store, &secrets("mc-token", true));
-    let refused = launch_for_game(&ep, Some("test-client"), &store, &mut accounts);
-    assert_eq!(refused.unwrap_err(), NoOwner::default());
+    let pass = launch_for_game(&ep, Some("test-client"), &store, &mut accounts).unwrap();
+    assert!(pass.session.is_none() && pass.owner.is_none());
 }
 
 #[test]
@@ -782,11 +787,11 @@ fn offline_names_switch_with_accounts() {
     assert_eq!(a.name_arg(), None, "an account plays with its own name");
     assert!(a.play_as(Player::Microsoft("zzz".into())).is_err());
     a.play_as(Player::Offline("Builder_1".into())).unwrap();
-    // Forgetting drops the look and the name's skin and cape files too.
-    let dir = std::env::temp_dir().join(format!("horizon-accounts-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    // Forgetting drops the look and the name's skin and cape files too (the real skins folder:
+    // that is the one `remove_offline` cleans).
+    let dir = crate::skins::dir();
     let (skin, cape) = crate::skins::files(&dir, "builder_1");
+    std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(&skin, b"skin").unwrap();
     std::fs::write(&cape, b"cape").unwrap();
     a.looks.insert(
@@ -801,7 +806,7 @@ fn offline_names_switch_with_accounts() {
     assert_eq!(a.player(), Player::GameName);
     assert!(!skin.exists() && !cape.exists());
     assert!(a.remove_offline("Builder_1").is_err(), "gone is gone");
-    let _ = std::fs::remove_dir_all(&dir);
+    crate::skins::forget(&dir, "builder_1");
 }
 
 #[test]
@@ -810,21 +815,21 @@ fn an_offline_name_plays_without_a_session_and_says_its_name() {
     let (_, ep) = mock(|_| {});
     let mut accounts = signed_in(&store, &secrets("mc-token", true));
     accounts
-        .play_as(Player::Offline("Builder_1".into()))
+        .play_as(Player::Offline("Digger_2".into()))
         .unwrap();
     // The game starts with no session file, and the launcher passes `--name` for it.
     let pass = launch_for_game(&ep, Some("test-client"), &store, &mut accounts).unwrap();
     assert!(pass.session.is_none());
-    assert_eq!(accounts.name_arg(), Some("Builder_1"));
+    assert_eq!(accounts.name_arg(), Some("Digger_2"));
     assert!(accounts.look_env().is_empty(), "no skin kept yet");
-    // A skin kept for the name goes to the game in its variables.
-    let dir = std::env::temp_dir().join(format!("horizon-offline-look-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    // A skin kept for the name goes to the game in its variables (the real skins folder:
+    // that is the one `look_env` reads; its own name keeps the tests out of each other's way).
+    let dir = crate::skins::dir();
+    let (skin, _cape) = crate::skins::files(&dir, "digger_2");
     std::fs::create_dir_all(&dir).unwrap();
-    let (skin, _cape) = crate::skins::files(&dir, "builder_1");
     std::fs::write(&skin, b"skin").unwrap();
     accounts.looks.insert(
-        "builder_1".into(),
+        "digger_2".into(),
         crate::skins::Look {
             skin: true,
             ..crate::skins::Look::default()
@@ -839,7 +844,7 @@ fn an_offline_name_plays_without_a_session_and_says_its_name() {
         skin.to_string_lossy().into_owned()
     );
     assert!(env.iter().all(|(k, _)| *k != crate::skins::CAPE_ENV));
-    let _ = std::fs::remove_dir_all(&dir);
+    crate::skins::forget(&dir, "digger_2");
 }
 
 #[test]
@@ -2567,18 +2572,22 @@ fn a_launch_as_another_account_leaves_the_selected_one() {
         skin: None,
         cape: None,
     });
-    // This launch plays as Alex: it is Alex who is told to sign in again (Notch owning the game
-    // doesn't let Alex play), and Notch is still the one `account select` picked.
-    let refused = launch_as(
+    // This launch plays as Alex: with no tokens of its own it starts offline, and Alex is the
+    // one told why (Notch owning the game doesn't give Alex a session); Notch is still the one
+    // `account select` picked.
+    let pass = launch_as(
         &offline(),
         Some("test-client"),
         &store,
         &mut accounts,
         &Player::Microsoft(alex.into()),
-    );
-    assert!(refused
-        .unwrap_err()
-        .starts_with("Alex is no longer signed in"));
+    )
+    .unwrap();
+    assert!(pass.session.is_none());
+    assert!(pass
+        .offline
+        .as_deref()
+        .is_some_and(|s| s.starts_with("Alex is no longer signed in")));
     assert_eq!(accounts.selected.as_deref(), Some(UUID));
     // Notch plays with the last answer while the services can't be reached.
     let pass = launch_as(
