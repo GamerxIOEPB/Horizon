@@ -1,8 +1,9 @@
-//! Account and unsigned-developer policy for CLI Play.
+//! Account, offline-name and unsigned-developer policy for CLI Play.
 use super::*;
 
-/// [`client`], playing as `who` for this launch only (`play --account`).
-pub fn client_as(tag: &str, who: Option<&str>) -> Result<Command, String> {
+/// [`client`], playing as `who` for this launch only (`play --account`): an account, or an
+/// offline name.
+pub fn client_as(tag: &str, who: Option<&account::Player>) -> Result<Command, String> {
     if let Some(error) = game_architecture_launch_error(tag) {
         return Err(error);
     }
@@ -36,6 +37,11 @@ pub fn client_as(tag: &str, who: Option<&str>) -> Result<Command, String> {
             cmd.arg("--session-file").arg(file);
         }
         cmd.envs(session.env);
+        // An offline name the player picked (the quick switch, `account offline`).
+        if let Some(name) = session.name {
+            cmd.arg("--name").arg(name);
+        }
+        cmd.envs(session.look_env);
         if let Some(e) = session.offline {
             eprintln!("Playing offline: {e}");
         }

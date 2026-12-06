@@ -689,3 +689,22 @@ fn a_folder_missing_a_library_is_passed_over() {
     assert_eq!(pick(&[], true), Resolved::Folder(partial.clone()));
     assert!(mojang.urls.lock().unwrap().is_empty());
 }
+
+/// A client jar chosen by hand: it is checked against the pin, and its libraries and assets come
+/// from the launcher folder above it (an instance's, or the launcher root's shared ones).
+#[test]
+fn a_chosen_client_jar_is_checked_and_takes_its_libraries_from_above() {
+    let s = Scratch::new("chosen-jar");
+    let jar_rel = "libraries/com/mojang/minecraft/26.3/minecraft-26.3-client.jar";
+    let dir = s.launcher("PrismLauncher", "", jar_rel);
+    let jar = dir.join(jar_rel);
+    let linked = s.0.join("linked");
+    let mojang = Mojang::new(MANIFEST);
+    // The jar itself, named directly: linked from the launcher root's libraries.
+    assert_eq!(resolve_with(&jar, &[], &linked, &mojang).unwrap(), linked);
+    assert_linked(&linked, &dir, jar_rel);
+    // A jar that isn't the pinned release is refused before anything is linked.
+    let other = s.write("other/minecraft-26.3-client.jar", b"a different jar");
+    let err = resolve_with(&other, &[], &linked, &mojang).unwrap_err();
+    assert!(err.contains("is not the 26.3 release"), "{err}");
+}

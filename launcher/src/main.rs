@@ -90,6 +90,7 @@ mod servers_page;
 mod setup_page;
 mod shell;
 mod shortcut_page;
+mod skin_page;
 mod specimen;
 mod sticky;
 mod switch_page;
@@ -420,6 +421,11 @@ struct Launcher {
     language_menu: bool,
     /// The top bar's quick switch of who plays (`switch_page.rs`).
     account_menu: bool,
+    /// The name the game made up for a player without an account, once it has run
+    /// (`horizon-player.txt`); None until then. Shown as a chip on the Account page.
+    offline_name: Option<String>,
+    /// The Account page's offline-name skin panel (`skin_page.rs`), while open.
+    skin: Option<skin_page::SkinPanel>,
     /// The glass sidebar's ⋮ menu (`frame.rs`).
     row_menu: frame::RowMenu,
     /// The rail's hover: whether the pointer is on it, and since when (it eases open and shut).
@@ -834,11 +840,11 @@ mod tests {
         );
     }
 
-    /// An owner's Play works on a version not prepared yet: it prepares it (downloading
-    /// Minecraft from Mojang when this computer has no install), then plays. Without an owner
-    /// it stays off: signing in comes first.
+    /// Play works on a version not prepared yet: it prepares it (from the player's install,
+    /// else downloaded from Mojang for an account that owns the game), then plays. This build
+    /// also plays without an owner: the install prepares offline.
     #[test]
-    fn play_prepares_first_for_an_owner() {
+    fn play_prepares_first_without_an_owner_too() {
         use super::{play_press, PlayPress};
         assert_eq!(play_press(true, Some(true), false), PlayPress::Play);
         assert_eq!(play_press(true, None, false), PlayPress::Play);
@@ -846,7 +852,10 @@ mod tests {
             play_press(false, Some(true), false),
             PlayPress::PrepareThenPlay
         );
-        assert_eq!(play_press(false, Some(false), false), PlayPress::Nothing);
+        assert_eq!(
+            play_press(false, Some(false), false),
+            PlayPress::PrepareThenPlay
+        );
         assert_eq!(play_press(false, None, false), PlayPress::Nothing);
         assert_eq!(play_press(false, Some(true), true), PlayPress::Nothing);
         assert_eq!(play_press(true, Some(true), true), PlayPress::Nothing);
@@ -859,7 +868,7 @@ mod tests {
         let say = |prepared, owner| play_label(play_press(prepared, owner, false), owner);
         assert_eq!(say(true, Some(true)), "Play");
         assert_eq!(say(false, Some(true)), "Prepare & play");
-        assert_eq!(say(false, Some(false)), "Sign in to play");
+        assert_eq!(say(false, Some(false)), "Prepare & play");
         assert_eq!(say(false, None), "Play");
     }
 

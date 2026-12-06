@@ -83,7 +83,7 @@ Prepare a version's resources from your own Minecraft install, or from Mojang.
 
     horizon-launcher prepare
 
-- `--minecraft`: The game folder of the official launcher, Prism Launcher, MultiMC, the Modrinth App, ATLauncher or GDLauncher (default: the launcher's, then every launcher's default)
+- `--minecraft`: The game folder of the official launcher, Prism Launcher, MultiMC, the Modrinth App, ATLauncher or GDLauncher, or a Minecraft client jar file itself (default: the launcher's, then every launcher's default)
 - `--download`: Download Minecraft from Mojang for the signed-in account that owns it, instead of using an install
 - `--version`: The installed version (default: the selected one)
 
@@ -91,7 +91,7 @@ MCP: `prepare`.
 
 ## `horizon-launcher play`
 
-Start the client (needs a signed-in Microsoft account that owns Minecraft: Java Edition).
+Start the client (offline, or as a signed-in Microsoft account that owns Minecraft: Java Edition for online servers).
 
     horizon-launcher play
 
@@ -103,7 +103,7 @@ Start the client (needs a signed-in Microsoft account that owns Minecraft: Java 
 - `--join`: Join a friend's world with its invite code
 - `--server`: Join this server at once: an address, or a server of the list by name or position
 - `--arg`: An extra argument for the game, passed through as-is (repeatable), for example --server-thread
-- `--account`: Play this launch as this signed-in account (its name or UUID), without changing the one `account select` picked: several games can play as several accounts at once
+- `--account`: Play this launch as this account or offline name (its name or UUID), without changing the one `account select` picked: several games can play as several players at once
 
 MCP: `play` (its `arg` needs `confirm: true`), then the `game_*` tools.
 
@@ -230,13 +230,48 @@ MCP: `account_sign_out`, needs `confirm: true`.
 
 ## `horizon-launcher account select`
 
-Play as this account.
+Play as this account, or as one of your offline names.
 
     horizon-launcher account select <WHO>
 
 - `WHO`
 
 MCP: `account_select`.
+
+## `horizon-launcher account offline`
+
+Play offline (single player, LAN worlds): as NAME (kept to switch back to; 3 to 16 letters, digits or _), or as the name the game made up.
+
+    horizon-launcher account offline [NAME]
+
+- `NAME`
+
+MCP: `account_offline`.
+
+## `horizon-launcher account forget-offline`
+
+Forget one of your offline names; its skin and cape go with it.
+
+    horizon-launcher account forget-offline <NAME>
+
+- `NAME`
+
+MCP: `account_forget_offline`.
+
+## `horizon-launcher account skin`
+
+Show or set an offline name's skin and cape: a 64x64 (or 64x32) skin PNG, a 64x32 cape PNG, the model. Kept by the launcher and given to the game when that name plays.
+
+    horizon-launcher account skin <NAME> [FILE]
+
+- `NAME`
+- `FILE`: The skin's PNG
+- `--model`: classic or slim arms
+- `--cape`: The cape's PNG
+- `--no-skin`: Play with the game's default skin again
+- `--no-cape`: Play without a cape
+
+MCP: `account_skin`.
 
 ## `horizon-launcher settings`
 

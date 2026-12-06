@@ -411,6 +411,47 @@ pub fn resolve(
     fetch: Fetch,
     log: &dyn Fn(String),
 ) -> Result<Resolved, String> {
+    // A client jar chosen by hand: check it against the pin, then take `libraries` and `assets`
+    // from the launcher folder above it (an instance's own, else the launcher root's shared
+    // ones), when there is one.
+    if chosen.is_file() {
+        let v = &pins.version;
+        if sha1_file(chosen).as_ref() != Some(&pins.client_sha1) {
+            return Err(format!(
+                "{} is not the {v} release Horizon was made for",
+                chosen.display()
+            ));
+        }
+        let base = chosen
+            .ancestors()
+            .skip(1)
+            .find(|dir| dir.join("libraries").is_dir())
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| {
+                chosen
+                    .parent()
+                    .map(Path::to_path_buf)
+                    .unwrap_or_else(|| chosen.to_path_buf())
+            });
+        let manifest = base.join(format!("versions/{v}/{v}.json"));
+        let manifest = pins.manifest_accepted(&manifest).then_some(manifest);
+        let found = Found {
+            base,
+            client: chosen.to_path_buf(),
+            manifest,
+        };
+        if let Some(library) = whole.and_then(|imported| missing_library(&found, imported)) {
+            let file = library.file_name().unwrap_or_default().to_string_lossy();
+            return Err(format!("{v}'s libraries are incomplete: {file} is missing"));
+        }
+        log(format!(
+            "Using Minecraft {} from the chosen jar ({})",
+            pins.version,
+            found.base.display()
+        ));
+        link_official_layout(&found, pins, linked, fetch, log)?;
+        return Ok(Resolved::Folder(linked.to_path_buf()));
+    }
     let mut checked = Vec::new();
     let mut found = None;
     let mut incomplete = None;

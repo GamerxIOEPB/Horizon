@@ -240,13 +240,23 @@ impl Session {
                 });
                 Ok(serde_json::to_string_pretty(&json!({
                     "accounts": accounts.accounts.iter().map(|a| json!({ "name": a.name, "uuid": a.uuid, "authentication": account::session::status(account::store(), &a.uuid) })).collect::<Vec<_>>(),
-                    "plays_as": accounts.selected().map(|a| a.name.clone()),
+                    "offline": accounts.offline.iter().map(|n| json!({ "name": n, "plays": accounts.player() == account::Player::Offline(n.clone()) })).collect::<Vec<_>>(),
+                    "plays_as": match accounts.player() {
+                        account::Player::Microsoft(uuid) => accounts
+                            .accounts
+                            .iter()
+                            .find(|a| a.uuid == uuid)
+                            .map(|a| a.name.clone()),
+                        account::Player::Offline(name) => Some(name),
+                        account::Player::GameName => None,
+                    },
                     "sign_in_configured": account::client_id().is_some(),
                     // Sign-ins outlast the launcher: in the keychain, or in the secrets file
                     // where it refused them (`secrets_file`: the file holds a sign-in).
                     "keychain": account::store().persistent(),
                     "secrets_file": account::in_secrets_file(),
-                    // Play needs an account that owns the game (the owner gate).
+                    // Downloads from Mojang need an account that owns the game; the game itself
+                    // also plays offline (account::GATE_OPEN).
                     "owner": accounts.has_owner(account::store()),
                     "sign_in": sign_in,
                 }))
