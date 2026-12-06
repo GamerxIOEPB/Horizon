@@ -710,9 +710,7 @@ fn the_game_plays_only_as_an_account_that_owns_it() {
         skin: None,
         cape: None,
     });
-    accounts
-        .play_as(Player::Microsoft("other".into()))
-        .unwrap();
+    accounts.play_as(Player::Microsoft("other".into())).unwrap();
     let refused = launch_for_game(&ep, Some("test-client"), &store, &mut accounts).unwrap_err();
     assert!(refused
         .to_string()
