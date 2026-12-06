@@ -77,9 +77,11 @@ fn a_kept_look_reaches_the_game_only_with_its_files() {
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
     let (good, bad) = (root.join("src/alex.png"), root.join("src/big.png"));
+    let cape_src = root.join("src/alex.cape.png");
     std::fs::create_dir_all(root.join("src")).unwrap();
     std::fs::write(&good, png(&mapped(64))).unwrap();
     std::fs::write(&bad, png(&image::RgbaImage::new(128, 128))).unwrap();
+    std::fs::write(&cape_src, png(&mapped(32))).unwrap();
     let look = |dir: &Path| {
         env(
             dir,
@@ -94,7 +96,7 @@ fn a_kept_look_reaches_the_game_only_with_its_files() {
     // Nothing kept yet: the game gets nothing, though the look says otherwise.
     assert!(look(&root).is_empty());
     keep(&root, "alex", &good, false).unwrap();
-    keep(&root, "alex", &good, true).unwrap();
+    keep(&root, "alex", &cape_src, true).unwrap();
     let said = look(&root);
     assert_eq!(
         said,
