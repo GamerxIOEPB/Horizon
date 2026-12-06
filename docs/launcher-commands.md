@@ -91,8 +91,7 @@ MCP: `prepare`.
 
 ## `horizon-launcher play`
 
-Start the client (offline, or as a signed-in Microsoft account that owns Minecraft: Java Edition
-for online servers).
+Start the client (offline, or as a signed-in Microsoft account that owns Minecraft: Java Edition for online servers).
 
     horizon-launcher play
 
@@ -235,20 +234,19 @@ Play as this account, or as one of your offline names.
 
     horizon-launcher account select <WHO>
 
-- `WHO`: An account's name or UUID, or an offline name
+- `WHO`
 
 MCP: `account_select`.
 
 ## `horizon-launcher account offline`
 
-Play offline (single player, LAN worlds): as NAME (kept to switch back to; 3 to 16 letters,
-digits or _), or, without a name, as the name the game made up.
+Play offline (single player, LAN worlds): as NAME (kept to switch back to; 3 to 16 letters, digits or _), or as the name the game made up.
 
     horizon-launcher account offline [NAME]
 
 - `NAME`
 
-MCP: none.
+MCP: `account_offline`.
 
 ## `horizon-launcher account forget-offline`
 
@@ -258,12 +256,11 @@ Forget one of your offline names; its skin and cape go with it.
 
 - `NAME`
 
-MCP: none.
+MCP: `account_forget_offline`.
 
 ## `horizon-launcher account skin`
 
-Show or set an offline name's skin and cape: a 64×64 (or 64×32) skin PNG, a 64×32 cape PNG, the
-model. Kept by the launcher and given to the game when that name plays.
+Show or set an offline name's skin and cape: a 64x64 (or 64x32) skin PNG, a 64x32 cape PNG, the model. Kept by the launcher and given to the game when that name plays.
 
     horizon-launcher account skin <NAME> [FILE]
 
@@ -274,7 +271,7 @@ model. Kept by the launcher and given to the game when that name plays.
 - `--no-skin`: Play with the game's default skin again
 - `--no-cape`: Play without a cape
 
-MCP: none.
+MCP: `account_skin`.
 
 ## `horizon-launcher settings`
 
