@@ -136,12 +136,15 @@ pub(super) fn rewrite_dependencies(
                 // rejects. The root crate may keep one: its `[features]` are refused outright
                 // (`prebuilt`), so nothing can name it, and existing mods keep building.
                 if local && dep.get("optional").and_then(toml::Value::as_bool) == Some(true) {
+                    // Forward slashes on every platform: the same refusal reads the same on Windows.
+                    let manifest = relative
+                        .join("Cargo.toml")
+                        .display()
+                        .to_string()
+                        .replace('\\', "/");
                     return Err(crate::i18n::trf(
                         "{manifest}: {key} can't be optional; the build always supplies the mod API",
-                        &[
-                            ("manifest", &relative.join("Cargo.toml").display().to_string()),
-                            ("key", key),
-                        ],
+                        &[("manifest", &manifest), ("key", key)],
                     ));
                 }
                 // The root crate's feature requests are refused before the build (`prebuilt`):
