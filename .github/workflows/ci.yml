@@ -420,6 +420,11 @@ jobs:
     if: needs.verify-scope.outputs.rust != 'false'
     runs-on: ${{ vars.SELF_HOSTED_CI == 'all' && fromJSON('["self-hosted", "linux", "horizon-checks"]') || 'ubuntu-latest' }}
     timeout-minutes: 45
+    env:
+      # A fork: two Cargo jobs, not the runner's cores. Four parallel rustc processes compiling
+      # and linking the whole workspace exceed the standard runner's memory, and the runner's
+      # watchdog then kills the job with a shutdown signal (SIGTERM) mid-compile.
+      CARGO_BUILD_JOBS: 2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
