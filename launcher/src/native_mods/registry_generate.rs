@@ -60,9 +60,11 @@ pub(super) fn stage(bundle: &Bundle, output: &Path) -> Result<(), String> {
             .and_then(toml::Value::as_bool)
             == Some(true);
         if proc_macro && !named.is_empty() {
+            // Forward slashes on every platform: the same refusal reads the same on Windows.
+            let crate_name = relative.display().to_string().replace('\\', "/");
             return Err(crate::i18n::trf(
                 "{crate}: a proc-macro crate can't depend on the mod API; keep the API calls in the crates its macros expand into",
-                &[("crate", &relative.display().to_string())],
+                &[("crate", &crate_name)],
             ));
         }
         manifest.remove("bin");
@@ -121,12 +123,14 @@ pub(super) fn rewrite_dependencies(
                 api::sdk_source_at(relative, key, name, dep)?;
                 let local = !relative.as_os_str().is_empty();
                 if local && name == api::INTERNALS_PACKAGE {
+                    // Forward slashes on every platform: the same refusal reads the same on Windows.
+                    let crate_name = relative.display().to_string().replace('\\', "/");
                     return Err(crate::i18n::trf(
                         "{key}: {package} belongs in the mod's root crate, not the local crate {crate}",
                         &[
                             ("key", key),
                             ("package", name),
-                            ("crate", &relative.display().to_string()),
+                            ("crate", &crate_name),
                         ],
                     ));
                 }
